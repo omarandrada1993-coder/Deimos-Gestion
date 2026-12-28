@@ -1,0 +1,54 @@
+
+name: Construir Deimos para Android
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Deimos_Gestion_Proyecto.zip'
+      - '.github/workflows/build-android.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Preparar herramientas
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Descomprimir proyecto
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          mkdir extracted
+          unzip -o Deimos_Gestion_Proyecto.zip -d extracted
+          PROJECT_DIR=$(dirname "$(find extracted -name package.json -print -quit)")
+          cp -a "$PROJECT_DIR"/. .
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Preparar aplicación
+        run: npm run build:web
+
+      - name: Construir Android
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Compilar APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Deimos-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
