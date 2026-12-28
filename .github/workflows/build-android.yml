@@ -1,53 +1,61 @@
-
-name: Construir Deimos para Android
+name: Construir APK de Deimos
 
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'Deimos_Gestion_v2.zip'
       - '.github/workflows/build-android.yml'
 
+permissions:
+  contents: read
+
 jobs:
-  build:
+  build-apk:
     runs-on: ubuntu-latest
 
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Preparar herramientas
+      - name: Preparar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Configurar Java
+
+      - name: Preparar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Descomprimir proyecto
+
+      - name: Extraer proyecto
         run: |
-          sudo apt-get update
-          sudo apt-get install -y unzip
-          mkdir extracted
           unzip -o Deimos_Gestion_v2.zip -d extracted
           PROJECT_DIR=$(dirname "$(find extracted -name package.json -print -quit)")
-          cp -a "$PROJECT_DIR"/. .
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
       - name: Instalar dependencias
+        working-directory: ${{ github.workspace }}/${{ env.PROJECT_DIR }}
         run: npm install
 
-      - name: Preparar aplicación
-        run: npm run build:web
-
-      - name: Construir Android
+      - name: Preparar Android
+        working-directory: ${{ github.workspace }}/${{ env.PROJECT_DIR }}
         run: |
+          npm run build:web
           npx cap add android
           npx cap sync android
 
-      - name: Compilar APK
+      - name: Generar iconos personalizados
+        working-directory: ${{ github.workspace }}/${{ env.PROJECT_DIR }}
         run: |
-          cd android
+          python3 -m pip install pillow
+          python3 scripts/generate-android-icons.py
+
+      - name: Construir APK
+        working-directory: ${{ github.workspace }}/${{ env.PROJECT_DIR }}/android
+        run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -55,4 +63,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Deimos-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ github.workspace }}/${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 90
