@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'Deimos_Gestion_Proyecto.zip'
+      - 'Deimos_Gestion_v2.zip'
       - '.github/workflows/build-android.yml'
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y unzip
           mkdir extracted
-          unzip -o Deimos_Gestion_Proyecto.zip -d extracted
+          unzip -o Deimos_Gestion_v2.zip -d extracted
           PROJECT_DIR=$(dirname "$(find extracted -name package.json -print -quit)")
           cp -a "$PROJECT_DIR"/. .
 
