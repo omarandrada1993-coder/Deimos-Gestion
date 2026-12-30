@@ -3,10 +3,8 @@ name: Construir APK de Deimos
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - 'Deimos_Gestion_v2.zip'
-      - '.github/workflows/build-android.yml'
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -19,6 +17,27 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
+      - name: Buscar y descomprimir ZIP
+        run: |
+          ZIP_PATH="$(find . -maxdepth 2 -type f -iname 'Deimos_Gestion_v3.zip' | head -n 1)"
+
+          if [ -z "$ZIP_PATH" ]; then
+            echo "No se encontró Deimos_Gestion_v3.zip"
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/deimos-src"
+          unzip -o "$ZIP_PATH" -d "$RUNNER_TEMP/deimos-src"
+
+          PROJECT_DIR="$(dirname "$(find "$RUNNER_TEMP/deimos-src" -name package.json -print -quit)")"
+
+          if [ ! -f "$PROJECT_DIR/package.json" ]; then
+            echo "No se encontró package.json"
+            exit 1
+          fi
+
+          cp -a "$PROJECT_DIR"/. .
+
       - name: Preparar Node.js
         uses: actions/setup-node@v4
         with:
@@ -30,31 +49,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extraer proyecto
-        run: |
-          unzip -o Deimos_Gestion_v2.zip -d extracted
-          PROJECT_DIR=$(dirname "$(find extracted -name package.json -print -quit)")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-
       - name: Instalar dependencias
-        working-directory: ${{ github.workspace }}/${{ env.PROJECT_DIR }}
         run: npm install
 
       - name: Preparar Android
-        working-directory: ${{ github.workspace }}/${{ env.PROJECT_DIR }}
         run: |
           npm run build:web
           npx cap add android
           npx cap sync android
+          python3 scripts/configure-android-intents.py
 
-      - name: Generar iconos personalizados
-        working-directory: ${{ github.workspace }}/${{ env.PROJECT_DIR }}
+      - name: Generar iconos
         run: |
-          python3 -m pip install pillow
+          python3 -m pip install --user pillow
           python3 scripts/generate-android-icons.py
 
       - name: Construir APK
-        working-directory: ${{ github.workspace }}/${{ env.PROJECT_DIR }}/android
+        working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
@@ -63,6 +74,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Deimos-Android-APK
-          path: ${{ github.workspace }}/${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 90
